@@ -1,0 +1,68 @@
+SRPG BEAT-EM-UP: RULE CHANGES SINCE v0.3 (running log for the v0.4 rules update)
+=============================================================================
+
+Every change made to the prototype that differs from Rules v0.3 is listed here,
+with the sections of the rules document that need updating. Newest build first.
+
+
+BUILD 2 (balance package + dormant boss)
+----------------------------------------
+
+1. Hero HP: 100 -> 150.
+   Rules: Section 2.2 starting values table.
+
+2. Grunt HP: 60 -> 40.
+   Rules: Section 2.2 starting values table.
+
+3. Boss HP: 300 -> 250 (still no phases).
+   Rules: Section 2.2 starting values table.
+
+4. Super meter: ready at 5 points -> ready at 3 points.
+   Rules: Section 6 (second bullet), Section 10 decision 22, and the playtest
+   watch list. A Super still deals 40 damage, which now kills a grunt outright.
+
+5. NEW RULE, potions. Each hero starts with 2 potions.
+   - Using a potion is the hero's whole activation: the hero does not move or
+     fight that turn.
+   - A potion heals 40 HP, up to the hero's maximum HP.
+   - A potion can only be used by the hero on itself (no healing allies yet).
+   - A potion cannot be used at full HP, and cannot be used during a fight.
+   - Potions are used from the hero's selection step, before moving
+     (button or the P key).
+   Rules: new bullets in Section 2.2 (potions per hero), Section 4.1 (potion as
+   a hero action), and a new decision in Section 10. Section 9 scope should list
+   potions as included.
+   Open for later: healing an adjacent ally, more potions, potions found on the
+   map, any cost to using one.
+
+6. NEW RULE, dormant boss. The Boss does not move or act in the enemy phase until
+   a hero attacks it (a hero starts a fight with it). After that it is awake for
+   the rest of the battle and acts like the grunts, with its own tendency table
+   and Movement 2.
+   - Confirmed by you: a dormant boss does not start a fight with a hero standing next
+     to it. It does nothing at all until attacked.
+   - Confirmed by you: the Boss wakes as soon as the fight starts, even if the hero
+     fumbles or is defeated in that fight.
+   - Confirmed by you: grunts and other enemies are not affected, and the win
+     condition is unchanged (defeat the boss).
+   Rules: Section 4.2 (enemy phase, new bullet), Section 2.2 (boss notes), and a
+   new decision in Section 10.
+
+
+BUILD 1 (rules v0.3 as written)
+-------------------------------
+
+No differences from Rules v0.3, apart from items already listed there.
+
+
+PLAYTEST NOTES (not rules yet)
+------------------------------
+
+- Bot playtests of Build 2 (400 simulated battles each):
+  random picks, no potions: about 20% heroes win;
+  random picks, potions used at 80 HP or less: about 69%;
+  casual picks (more blocks and heavy attacks), potions: about 60%.
+  Bots use potions perfectly and the dormant boss lowers pressure, so a careful
+  human player may find Build 2 easy. If so, the first things to loosen are hero
+  HP (150 -> 125), potions per hero (2 -> 1), or potion healing (40 -> 30).
+- Build 1 results: 0% heroes win with random picks.
