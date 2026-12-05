@@ -1,0 +1,367 @@
+SRPG BEAT-EM-UP: RULES v0.4
+===========================
+
+Working draft for the prototype. Built from the original design deck (slides and speaker notes), the v0.1, v0.2 and v0.3 rules, the playtest changes logged in RULES_CHANGES.txt, and the decisions recorded in Section 10.
+
+
+1. OVERVIEW
+-----------
+
+SRPG Beat-Em-Up is a turn-based tactics game that looks like an 80s/90s arcade beat-em-up. Think Fire Emblem + Final Fight: heroes and robot enemies move across a small grid map in alternating phases, and when units meet, the camera zooms into a fighting-game-style duel.
+
+The tone is a parody of late 80s and early 90s beat-em-ups: funny, T-rated, with spectacular robot destruction. The protagonists are twin brothers, Black Bro and White Bro, who recruit allies as they fight a cyberpunk gang of robots.
+
+Design pillars
+
+1. Every choice is a real decision. A player can explain why they picked a move.
+2. Dice create drama, not outcomes. Randomness produces upsets and tension, but reading the enemy and planning positions matter more.
+3. The rules fit on an index card. The core system must be playable as a physical board game with grid paper, a D20 and a D6.
+4. Animations are fun, never skippable chores. Defeat animations are spectacular, and an animation speed option exists for players who want to move faster.
+
+
+2. COMPONENTS
+-------------
+
+2.1 The map
+
+- The map is a grid of tiles. On screen, the tiles are skewed at an angle to match the look of an arcade beat-em-up. In the rules, they are an ordinary square grid.
+- Maps are smaller than Fire Emblem maps and hold fewer units.
+- Prototype map size: 12 tiles wide by 6 tiles tall.
+- All tiles are traversable in the prototype. Units cannot move off the map. There are no impassable terrain tiles or obstacles in the prototype.
+- Adjacency means sharing an edge; diagonal tiles do not count as adjacent.
+
+2.2 Units
+
+Every hero and enemy is a unit that occupies one tile. (The Tiger form occupies two; see Section 8.)
+
+  Stat           Meaning
+  -------------  ------------------------------------------------------------
+  Health (HP)    Hit points. At 0, the unit is defeated.
+  Movement       Number of orthogonally adjacent tiles the unit may move each
+                 turn.
+  Super meter    Heroes only. Builds from successful blocks (Section 6).
+  Potions        Heroes only. Each hero starts with 2 (Section 4.1).
+
+Starting values (tunable):
+
+  Unit           HP                                Movement
+  -------------  --------------------------------  --------
+  Hero (base)    150                               3
+  Attack Grunt   40                                3
+  Block Grunt    40                                3
+  Boss           250 (prototype boss, no phases)   2
+
+- Maximum Movement for any unit is 6.
+- Larger, heavier units (hero or enemy) move fewer tiles. Smaller, lighter units move more.
+- Heroes on screen: 4 to 6 in the full game, drawn from a larger roster chosen between levels. The prototype uses 2.
+- Grunt types: the prototype has two kinds of grunt robot. Attack Grunts (Grunts 1 and 3) attack more often, and Block Grunts (Grunts 2 and 4) block more often. Their tendency tables are in Section 5.5.
+- Enemy tokens: Each enemy has a number token shown on the board and in fights so the player can tell them apart. Attack Grunts show an A before the number, Block Grunts show a B, and the Boss shows just its number. The number is the enemy's ID, which sets the default order in the enemy phase (Section 4.2). Grunts are IDs 1 to 4 and the Boss is ID 5.
+- Hero unit numbers: Black Bro is Hero 1 and White Bro is Hero 2. These are used only to break targeting ties (Section 4.2).
+- Turn order is described in Section 4.
+
+
+3. MOVEMENT
+-----------
+
+- Units move to orthogonally adjacent tiles only. No diagonal moves.
+- A unit may move up to its Movement value, and may move fewer tiles or stay put.
+- A unit may pass through tiles occupied by allies, but not through enemy units, and may not end its move on an occupied tile. Robots count as allies to other robots, so enemy robots may pass through one another.
+- The map rules in Section 2.1 apply: all tiles are traversable, units may not move off the map, and adjacency means sharing an edge.
+- Movement stops the moment a unit ends its move; it cannot move again after a fight.
+
+
+4. TURN STRUCTURE
+-----------------
+
+The game is played in alternating phases, like Fire Emblem.
+
+4.1 Hero phase
+
+1. The player activates heroes in any order they choose. There is no initiative roll.
+2. Each hero may move, then act once. The action is either to start a fight with an adjacent enemy (Section 5) or to wait.
+3. A hero may start a fight with an enemy it is already adjacent to at the beginning of its activation, without moving.
+4. Potion. Instead of moving and acting, a hero may use one of its potions, which uses the hero's whole activation. A potion heals 40 HP, up to the hero's maximum HP. A hero can only use a potion on itself, cannot use one at full HP, and cannot use one during a fight. Each hero starts with 2 potions.
+5. When the player has finished with every hero (or chooses to end the phase), the hero phase ends. Heroes that are defeated during the phase are removed; the remaining heroes may still take their turns.
+
+4.2 Enemy phase
+
+1. Enemies act one at a time in a fixed order, as in Fire Emblem. The default order is ascending enemy ID (the grunts are IDs 1 to 4, then the Boss, which is ID 5). Special enemy types may override this order in a later version.
+2. Dormant Boss. The Boss does not move or act in the enemy phase until a hero starts a fight with it. It wakes as soon as that fight starts, even if the attacking hero fumbles or is defeated, and stays awake for the rest of the battle. After waking, it acts like the other enemies. A dormant Boss does not start a fight with a hero standing next to it.
+3. The game plays each enemy's turn automatically. The player does not need to know or track the order.
+4. Each enemy targets the nearest hero, measured by the shortest traversable path on the grid. If several heroes are equally near, it targets the one with the lowest current HP. If there is still a tie, it targets the hero with the lowest hero unit number (Black Bro before White Bro).
+5. If the enemy is already adjacent to its target at the start of its activation, it skips movement and immediately initiates a fight with that hero.
+6. Otherwise, the enemy moves as far as possible toward its target using the shortest available traversable path, up to its Movement value. If multiple paths are equally short, it breaks the tie by trying directions in the fixed order up, down, left, right. If the farthest tile along its path is occupied, it stops on the last unoccupied tile along the path. If no movement is possible, it remains in place. If it ends its move adjacent to its target, it automatically initiates a fight with that hero. An enemy only fights its target: if it ends its move adjacent to a hero that is not its target, it does not start a fight.
+7. Robots count as allies to other robots for movement: an enemy may pass through tiles occupied by other enemies, but may not end its move on an occupied tile. Heroes block enemy movement.
+8. If the last hero is defeated during the enemy phase, the battle ends immediately. Remaining enemies do not take their turns.
+9. When every enemy has acted and at least one hero remains, the enemy phase ends and a new hero phase begins.
+
+4.3 Winning and losing
+
+- The player wins immediately when the boss is defeated, even if the last hero is also defeated in the same exchange.
+- The player loses if all heroes are defeated and the boss has not been defeated.
+
+
+5. FIGHTS
+---------
+
+5.1 Starting a fight
+
+- A hero may choose to initiate a fight with an adjacent enemy after moving, or while remaining in place. Passing through an adjacent tile does not start a fight.
+- An enemy automatically initiates a fight with its target when its movement ends adjacent to that hero. If it begins its activation already adjacent to its target, it skips movement and immediately initiates the fight.
+- Each unit may initiate at most one fight per phase. A unit may still participate in multiple fights during the same phase if different opposing units initiate those fights against it. Being attacked does not use up a unit's action on its own turn.
+- The camera zooms in on the two fighters, and the fight menu appears.
+- Whether a hero or an enemy initiated the fight, the player picks the hero's actions and the enemy's actions are rolled.
+
+5.2 Fight length
+
+A fight has three exchanges. It ends early if either fighter reaches 0 HP. Positions on the map do not change. If both fighters survive all three exchanges, the fight ends and both units remain on their original map tiles. Either unit may participate in another fight during a later phase; for example, the hero may attack the same grunt again during the next hero phase, and the grunt may attack that hero during the next enemy phase.
+
+5.3 Each exchange
+
+1. Player locks in a choice for their hero from the fight menu (Section 5.4).
+2. The enemy rolls a D20 on its tendency table (Section 5.5). The hero also rolls a luck die (Section 5.6).
+3. Both choices are revealed together, and the result is worked out using the matchup rules (Section 5.7).
+4. Damage is applied, Super meter is adjusted, and the next exchange begins.
+
+5.4 Fight menu
+
+There are three main options, forming a triangle: Attack beats Throw, Throw beats Block, Block beats Attack. Each option opens a sub-menu.
+
+ATTACK: choose two things:
+
+- Height: High or Low.
+- Speed: Quick or Heavy.
+
+  Attack             Height   Speed   Notes
+  -----------------  -------  ------  -------------------
+  Standing Attack    High     Quick   Fast jab or punch
+  Overhead Attack    High     Heavy   Slow, big hit
+  Crouching Attack   Low      Quick   Fast low strike
+  Low Heavy Attack   Low      Heavy   Slow sweep
+
+THROW: choose one:
+
+- Throw: quick grapple. Not high or low.
+- Command Throw: slower but does much more damage. All heroes can use Command Throw in the prototype.
+
+BLOCK: choose one:
+
+- Block High (Stand)
+- Block Low (Crouch)
+- Parry: a trained skill that some characters (hero and enemy) have; it is not in the prototype (Section 8).
+
+5.5 Enemy tendencies
+
+Enemies do not choose. Each enemy type has a tendency table on a D20.
+
+Default table:
+
+  Roll       Result
+  ---------  ------------
+  1          Fumble
+  2 to 7     Attack
+  8 to 13    Block
+  14 to 19   Throw
+  20         Critical hit
+
+- Tendencies are shown to the player on each enemy's info card, for example "Blocks 60% of the time." This lets the player make a read instead of guessing blind.
+- Different enemy types shift the ranges. The default table is the baseline for new enemy types. The prototype uses the Attack Grunt, Block Grunt and Boss tables below.
+- After the table picks Attack, Block or Throw, a second roll picks the sub-action. Default: D6 for Attack height (1 to 3 High, 4 to 6 Low), D6 for Attack speed (1 to 3 Quick, 4 to 6 Heavy), and D6 for Block height (1 to 3 High, 4 to 6 Low). Enemies always use the normal Throw and do not have Command Throw in the prototype. Enemy types can change these splits.
+
+Attack Grunt table (Grunts 1 and 3):
+
+  Roll       Result
+  ---------  ------------
+  1          Fumble
+  2 to 9     Attack
+  10 to 13   Block
+  14 to 19   Throw
+  20         Critical hit
+
+- Attack Grunts attack 40% of the time, throw 30%, block 20%, crit 5% and fumble 5%. They use the default sub-action splits. The best answer to an Attack Grunt is a correctly matched Block.
+
+Block Grunt table (Grunts 2 and 4):
+
+  Roll       Result
+  ---------  ------------
+  1          Fumble
+  2 to 5     Attack
+  6 to 17    Block
+  18 to 19   Throw
+  20         Critical hit
+
+- Block Grunts block 60% of the time, attack 20%, throw 10%, crit 5% and fumble 5%. They use the default sub-action splits. The best answer to a Block Grunt is a Throw, which beats Block.
+
+Boss table (prototype boss, tougher than a grunt):
+
+  Roll       Result
+  ---------  ------------
+  1          Fumble
+  2 to 9     Attack
+  10 to 13   Block
+  14 to 18   Throw
+  19 to 20   Critical hit
+
+- The boss attacks 40% of the time, throws 25%, blocks 20%, crits 10% and fumbles 5%. It attacks as often as an Attack Grunt but throws a little less, crits twice as often, and uses Heavy attacks more often, so it pressures the player and rewards correctly matched blocks.
+- Boss sub-actions: the boss uses Heavy attacks more often. The Attack speed D6 is 1 to 2 Quick and 3 to 6 Heavy. Attack height and Block height use the default D6 splits, and the boss uses the normal Throw only, with no Command Throw.
+
+5.6 Luck die (heroes)
+
+Heroes choose their actions, so they do not use the tendency table. Instead, each exchange the hero also rolls a D20 luck die. Only a 1 and a 20 matter:
+
+- Natural 1: Fumble.
+- Natural 20: Critical hit.
+- Any other result: nothing happens.
+
+5.7 Matchup rules
+
+Worked out in this order. Whoever's action wins deals damage; "hit" means the damage value in Section 5.8.
+
+1. Fumble. If one fighter fumbles, that fighter loses the exchange and the opposing fighter automatically wins and resolves their chosen action normally. The fumbler deals 0 damage. If both fighters fumble, neither deals damage. If the opponent of a fumbler rolled a natural 20, the critical still applies. A Block against a fumbling opponent builds no Super, because there is no attack to block.
+2. Hero perfect block. If a hero rolls a natural 20 while choosing Block, it is a perfect block. It stops the enemy's action, including an enemy critical hit, and builds 2 Super instead of 1. There is no counter attack. This rule takes priority over an enemy critical hit.
+3. Critical hit. Otherwise, a fighter with a natural 20 automatically wins the exchange, ignores the normal matchup rules, and deals x1.5 damage based on the applicable action. For an enemy critical, treat the attack as a Heavy attack; its damage is 1.5 times Heavy Attack damage. For a hero critical, use the hero's chosen action if it deals damage. If both fighters critically hit in the same exchange and the hero did not score a perfect block, both fighters take their applicable critical damage.
+4. Throw vs. Block: Throw wins and hits. This applies to both High and Low blocks.
+5. Attack vs. Throw: Attack wins, except a Command Throw beats a Heavy attack. A Command Throw still loses to a Quick attack, and a normal Throw loses to any attack.
+6. Attack vs. Block: A matching block stops the attack: a High block stops a High attack, and a Low block stops a Low attack. A blocked attack deals 0 damage and the blocker builds 1 Super. A High attack against a Low block misses: it deals no damage, and the blocker builds no Super. A Low attack against a High block hits, and the block fails.
+7. Attack vs. Attack: Quick beats Heavy (the quick attack interrupts it). Same speed means both fighters are hit.
+8. Throw vs. Throw: a throw break; nobody takes damage.
+9. Block vs. Block: nothing happens.
+
+5.8 Damage values (starting values, to be tuned)
+
+  Action                     Damage
+  -------------------------  ------------------------------------------------
+  Quick Attack               10
+  Heavy Attack               20
+  Throw                      15
+  Command Throw              28
+  Super Attack               40
+  Critical hit               x1.5 of the action's damage
+  Fumble                     0 (the fumbler deals no damage and loses the
+                             exchange)
+  Parry counter (Section 8)  10
+
+
+6. SUPER METER
+--------------
+
+- Only heroes have a Super meter in the prototype.
+- A successful block builds 1 point, and a hero's critical Block builds 2 (Section 5.7). At 3 points, the Super is ready.
+- When ready, a Super Attack option appears in the fight menu. It cannot be blocked, thrown or interrupted, and deals a fixed 40 damage. It is a guaranteed hit, with no random damage. Using it empties the meter.
+- Using a Super Attack involves no luck. The hero makes no luck die roll on that exchange, so a Super Attack can never fumble or crit. Once the meter is full, the Super can be used whenever the player chooses, with no luck roll.
+- The enemy makes no D20 roll on an exchange where the hero uses a Super Attack, so an enemy fumble or crit cannot affect it.
+- The meter carries over between fights during the same battle, and resets to 0 at the start of each new map.
+- The Super meter gives players a reason to defend. Blocking at the right moment and in the right way builds the meter, so a good defensive read is rewarded as much as a good offensive one.
+
+
+7. DEFEAT
+---------
+
+- A unit at 0 HP is defeated. In the prototype, defeated units are removed from the map; they do not leave bodies as obstacles.
+- Robot defeats should be spectacular: explosions, limbs flying off, all T-rated.
+- A defeated hero is subject to the hospital rule (Section 8) in the full game. In the prototype they are simply removed for the rest of the battle.
+
+
+8. PLANNED FEATURES (NOT IN THE PROTOTYPE)
+------------------------------------------
+
+These are agreed in direction, but are left out of the first prototype so we can test the core loop.
+
+8.1 Tiger fusion
+
+- Black Bro and White Bro can fuse when standing on adjacent tiles. They become the Black & White Tiger in a karate gi.
+- Both brothers disappear while fused. The Tiger is larger and occupies two tiles.
+- The Tiger is very powerful but lasts only a set number of turns, similar to summoning an Aeon in Final Fantasy.
+- Recommended: the Tiger has its own HP pool. When the fusion ends or the Tiger is defeated, the brothers return at the HP they had before fusing, stunned for one turn.
+
+8.2 Parry
+
+- A trained Block option for some characters (hero and enemy).
+- Recommended: it blocks any Quick attack regardless of height, counters for 10 damage, and builds Super. It loses to Heavy attacks and throws.
+
+8.3 Hospital
+
+- Recommended: a defeated hero sits out the next battle and can be bought back with in-game currency. More forgiving than Fire Emblem permadeath, but still has a cost.
+
+8.4 Progression
+
+- RPG element: heroes level up to raise their stats. Heroes start the game with the base stats in Section 2.2; the exact growth is not designed yet.
+- Enemy types differ by tendency tables, stats, and movement. Bosses have much more HP.
+
+8.5 Positioning
+
+- Character placement should matter. Ideas from the deck: bonus damage when heroes surround an enemy, and a tag-team move.
+
+8.6 Environment
+
+- Stages have interactable objects like manholes, barricades and fire hydrants, as in TMNT games.
+- Doors lead to hidden areas (shop interior, sewer, arcade) where playable characters can be unlocked.
+
+8.7 Modes
+
+- Story mode: Black Bro and White Bro recruit allies and fight a cyberpunk robot gang.
+- Co-op: two players share the same campaign as single-player. Each controls up to 3 characters per battle map (one of them a Bro, up to 6 total), and can swap the 3 slots between maps.
+- VS mode: up to 4 players control up to 12 characters in a team battle, 6 vs. 6. Robot enemies are playable. Co-op and VS are available offline.
+- Animation speed options in the menu.
+
+
+8.8 Items
+
+- Potions are in the prototype (Section 4.1).
+- Later ideas: healing an adjacent ally, potions found on the map, other item types, and a cost to using items.
+
+
+9. PROTOTYPE SCOPE
+------------------
+
+Included: one small map; 2 heroes vs. 4 grunt robots (2 Attack Grunts and 2 Block Grunts) and 1 boss robot that stays dormant until attacked; hero phase and enemy phase; movement; the fight screen with Attack, Throw and Block and their sub-actions; the enemy D20 tendency tables with fumbles and crits; the hero luck die; the Super meter; potions; defeat and win/lose.
+
+Left out: Tiger, Parry, hospital, leveling, interactables, surround bonus, co-op, VS, story, hidden areas.
+
+
+10. DECISIONS FROM REVIEW
+-------------------------
+
+The following decisions are incorporated into v0.4:
+
+1. Fight length: a fight is three exchanges.
+2. Enemy phase order: enemies act in ascending enemy ID by default. Special enemy types may override this order in a later version.
+3. Enemy targeting: enemies target the nearest hero by shortest traversable path. Ties are broken by lowest current HP, then lowest hero unit number.
+4. Movement through units: units may pass through allies and may not end on occupied tiles. Robots are allies to other robots, so robots may pass through one another. Units may not pass through enemies.
+5. Enemy sub-action rolls: the extra D6 rolls stay. Enemies do not have Command Throw in the prototype.
+6. Hero critical on Block: a perfect block that stops the enemy's action, including an enemy critical hit, and builds 2 Super instead of 1. There is no counter attack.
+7. Super on fumble: no longer applies. A Super Attack involves no luck, so it cannot fumble or crit.
+8. Super meter carry-over: the meter carries over between fights and resets to 0 on each new map.
+9. Defeated units: removed from the map, with no debris.
+10. Win and loss conditions: the player wins immediately by defeating the boss, including when the boss and last hero are defeated in the same exchange. The player loses if all heroes are defeated before the boss.
+11. Initiative: removed entirely for the prototype.
+12. Low Heavy Attack: the name stays.
+13. Damage numbers: the starting values in Section 5.8 stay and will be tuned in playtesting.
+14. Fight initiation: heroes choose whether to start a fight with an adjacent enemy; enemies automatically start a fight when they end movement adjacent to their target. An enemy already adjacent at the start of its activation skips movement and fights.
+15. Fight participation: each unit may initiate only one fight per phase, but may participate in multiple fights if different opponents initiate them.
+16. Fight completion: if neither fighter is defeated after three exchanges, both return to the map in their original positions. They may fight again in a later phase.
+17. Hero defeat during hero phase: remaining heroes continue their activations. If the last hero is defeated during the enemy phase, the battle ends immediately.
+18. Command Throw: all heroes may use Command Throw in the prototype.
+19. Critical hits: critical hits ignore normal matchup rules and deal 1.5 times the applicable action's damage, except that a hero's critical Block takes priority over an enemy critical hit.
+20. Fumbles: one fighter's fumble gives the exchange to the opponent, who resolves their action normally. If both fighters fumble, neither deals damage.
+21. Map rules: all tiles are traversable; units cannot move off the map; adjacency is edge-sharing only.
+22. Super meter: the Super is ready at 3 points (changed from 5 after playtesting, because 5 was almost never reached).
+23. Enemy IDs: enemy tokens are numbered, and the ID sets the default enemy-phase order. Grunts are IDs 1 to 4 and the Boss is ID 5.
+24. Hero unit numbers: Black Bro is Hero 1 and White Bro is Hero 2, used only for targeting tiebreaks.
+25. Boss movement: 2.
+26. Path tie-breaks: when paths are equally short, enemies try directions in the order up, down, left, right. If the farthest tile on the path is occupied, the enemy stops on the last unoccupied tile.
+27. Enemy fights: an enemy only starts a fight with its target, even if it ends its move next to another hero.
+28. Fumble and critical hit together: if one fighter fumbles and the other rolls a natural 20, the critical still applies. A Block against a fumbling opponent builds no Super.
+29. Hero HP: 150 (was 100), raised after playtesting because the heroes could not win.
+30. Enemy HP: grunts 40 (was 60) and the Boss 250 (was 300), with no phases.
+31. Potions: each hero starts with 2. Using one uses the hero's whole activation, heals 40 HP up to the maximum, works on the hero itself only, and cannot be used at full HP or during a fight.
+32. Dormant Boss: the Boss does not move or act until a hero starts a fight with it. It wakes as soon as that fight starts and stays awake. A dormant Boss does not start fights with adjacent heroes.
+33. Grunt types: two types with different tendency tables. Attack Grunts (Grunts 1 and 3) attack 40% of the time. Block Grunts (Grunts 2 and 4) block 60% of the time.
+
+Playtest watch list
+
+- A hero can be attacked by every enemy in one phase with no recovery between fights, which could be too lethal.
+- The Super meter threshold of 3 may be too slow or too fast.
+- The boss tendency table and the 250 HP total need tuning.
+- Potions (2 per hero, 40 HP each) may make the game too easy. Test with fewer or weaker potions.
+- Check that Attack Grunts and Block Grunts feel different enough in play.

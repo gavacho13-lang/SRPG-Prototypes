@@ -1,8 +1,26 @@
-SRPG BEAT-EM-UP: RULE CHANGES SINCE v0.3 (running log for the v0.4 rules update)
+SRPG BEAT-EM-UP: RULE CHANGES SINCE v0.3 (running log)
 =============================================================================
 
 Every change made to the prototype that differs from Rules v0.3 is listed here,
 with the sections of the rules document that need updating. Newest build first.
+
+STATUS: Builds 2 and 3 are now written into SRPG_Beat-Em-Up_Rules_v0_4.txt.
+New changes after that go in a new build entry below.
+
+
+BUILD 3 (two grunt types)
+-------------------------
+
+1. The 4 grunts are now two types, 2 of each, with different D20 tendency tables.
+   Attack Grunts (Grunts 1 and 3): 1 Fumble, 2-9 Attack, 10-13 Block,
+   14-19 Throw, 20 Critical (40% attack, 20% block, 30% throw, 5% / 5%).
+   Block Grunts (Grunts 2 and 4): 1 Fumble, 2-5 Attack, 6-17 Block,
+   18-19 Throw, 20 Critical (20% attack, 60% block, 10% throw, 5% / 5%).
+   Both use the default sub-action splits (no Command Throw).
+   On screen, Attack Grunts are orange with tokens A1 and A3, and Block Grunts
+   are blue with tokens B2 and B4.
+   Rules: Sections 2.2, 5.5, 9 and a new decision in Section 10.
+   Note: the old shared grunt table is now only the baseline "default table".
 
 
 BUILD 2 (balance package + dormant boss)
@@ -65,4 +83,6 @@ PLAYTEST NOTES (not rules yet)
   Bots use potions perfectly and the dormant boss lowers pressure, so a careful
   human player may find Build 2 easy. If so, the first things to loosen are hero
   HP (150 -> 125), potions per hero (2 -> 1), or potion healing (40 -> 30).
+- Build 3 (grunt types), 400 battles each: random picks, no potions 104 wins; random picks with potions 298 wins;
+  casual picks with potions 274 wins.
 - Build 1 results: 0% heroes win with random picks.

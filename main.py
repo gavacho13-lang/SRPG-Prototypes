@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SRPG Beat-Em-Up prototype (rules v0.3 plus the v0.4 draft changes in RULES_CHANGES.txt).
+"""SRPG Beat-Em-Up prototype (rules v0.4; see RULES_CHANGES.txt for the change log).
 
 Run:  python main.py            (needs: pip install pygame)
       python main.py --selftest (checks the fight rules, no window)
@@ -22,7 +22,10 @@ START_POTIONS = 2
 DMG = {"quick": 10, "heavy": 20, "throw": 15, "command": 28, "super": 40}
 
 # Enemy D20 tendency tables: (low, high, result)
-GRUNT_TABLE = [(1, 1, "fumble"), (2, 7, "attack"), (8, 13, "block"), (14, 19, "throw"), (20, 20, "crit")]
+# Attack Grunt: 5% fumble, 40% attack, 20% block, 30% throw, 5% crit
+ATTACKER_TABLE = [(1, 1, "fumble"), (2, 9, "attack"), (10, 13, "block"), (14, 19, "throw"), (20, 20, "crit")]
+# Block Grunt: 5% fumble, 20% attack, 60% block, 10% throw, 5% crit
+BLOCKER_TABLE = [(1, 1, "fumble"), (2, 5, "attack"), (6, 17, "block"), (18, 19, "throw"), (20, 20, "crit")]
 BOSS_TABLE = [(1, 1, "fumble"), (2, 9, "attack"), (10, 13, "block"), (14, 18, "throw"), (19, 20, "crit")]
 
 
@@ -187,10 +190,10 @@ def neighbors(p):  # fixed order: up, down, left, right
 
 
 class Unit:
-    def __init__(self, name, team, hp, move, pos, num, color, table=None, boss=False):
+    def __init__(self, name, team, hp, move, pos, num, color, table=None, boss=False, kind=None):
         self.name, self.team, self.hp, self.max_hp = name, team, hp, hp
         self.move, self.pos, self.num, self.color = move, pos, num, color
-        self.table, self.boss = table, boss
+        self.table, self.boss, self.kind = table, boss, kind   # kind: "attacker" or "blocker" for grunts
         self.sup, self.acted = 0, False
         self.potions = START_POTIONS if team == "hero" else 0
         self.awake = not boss          # the Boss stays put until a hero attacks it
@@ -207,8 +210,12 @@ class Game:
             Unit("Black Bro", "hero", 150, 3, (1, 2), 1, (40, 40, 48)),
             Unit("White Bro", "hero", 150, 3, (1, 3), 2, (235, 235, 240)),
         ]
-        for i, pos in enumerate([(5, 1), (6, 4), (7, 2), (8, 3)], 1):
-            self.units.append(Unit(f"Grunt {i}", "enemy", 40, 3, pos, i, (90, 150, 170), GRUNT_TABLE))
+        grunts = [("attacker", (5, 1)), ("blocker", (6, 4)), ("attacker", (7, 2)), ("blocker", (8, 3))]
+        for i, (kind, pos) in enumerate(grunts, 1):
+            atk = kind == "attacker"
+            self.units.append(Unit(f"{'Attack' if atk else 'Block'} Grunt {i}", "enemy", 40, 3, pos, i,
+                                   (210, 140, 50) if atk else (90, 150, 170),
+                                   ATTACKER_TABLE if atk else BLOCKER_TABLE, kind=kind))
         self.units.append(Unit("Boss", "enemy", 250, 2, (11, 3), 5, (190, 50, 50), BOSS_TABLE, boss=True))
         self.turn, self.state, self.sel = 1, "hero_select", None
         self.reach, self.targets, self.fight, self.queue = {}, [], None, []
@@ -565,7 +572,7 @@ class Game:
         s = self.screen
         s.fill((24, 22, 34))
         pygame.draw.rect(s, (40, 36, 58), (0, 0, W, 64))
-        self.text("SRPG BEAT-EM-UP  (prototype, rules v0.4 draft)", 32, (20, 18))
+        self.text("SRPG BEAT-EM-UP  (prototype, rules v0.4)", 32, (20, 18))
         phase = "ENEMY PHASE" if self.state == "enemy_phase" else "HERO PHASE"
         self.text(f"{phase}   Turn {self.turn}", 30, (560, 20), (255, 210, 90))
         self.button(self.end_rect(), "End Phase (E)", self.state in ("hero_select", "hero_move"))
@@ -616,7 +623,8 @@ class Game:
         if u.team == "enemy":
             pygame.draw.line(s, (200, 200, 210), (cx, head[1] - 10), (cx, head[1] - 20), 2)
         tcol = (20, 20, 20) if u.color[0] > 200 else (255, 255, 255)
-        self.text(str(u.num) if u.team == "enemy" else f"H{u.num}", 26, body.center, tcol, center=True)
+        tag = f"H{u.num}" if u.team == "hero" else (f"{u.kind[0].upper()}{u.num}" if u.kind else str(u.num))
+        self.text(tag, 26, body.center, tcol, center=True)
         self.bar(cx - 26, body.bottom + 3, 52, u.hp, u.max_hp, (80, 220, 110) if u.team == "hero" else (230, 90, 90))
         if u.boss and not u.awake:
             self.text("zzz", 26, (cx + 34, body.top - 16), (190, 190, 230), center=True)
@@ -714,6 +722,9 @@ def game_tests():
     boss = next(u for u in g.enemies() if u.boss)
     assert boss.hp == 250 and not boss.awake and all(h.hp == 150 for h in g.heroes())
     assert all(u.hp == 40 for u in g.enemies() if not u.boss) and SUPER_MAX == 3
+    kinds = sorted(u.kind for u in g.enemies() if not u.boss)
+    assert kinds == ["attacker", "attacker", "blocker", "blocker"], kinds
+    assert all(u.table is (ATTACKER_TABLE if u.kind == "attacker" else BLOCKER_TABLE) for u in g.enemies() if not u.boss)
 
     def run_enemy_phase():
         n = 0
@@ -776,7 +787,9 @@ def selftest():
         assert got == (hd, ed, sup), (h.label(), luck, e and e.label(), eres, got, (hd, ed, sup))
     o = resolve(A("super"), None, None, None)
     assert o["ed"] == 40 and o["hd"] == 0
-    assert abs(sum(table_pct(GRUNT_TABLE).values()) - 100) < 1e-9 and sum(table_pct(BOSS_TABLE).values()) == 100
+    for tb in (ATTACKER_TABLE, BLOCKER_TABLE, BOSS_TABLE):
+        assert sum(table_pct(tb).values()) == 100
+    assert table_pct(ATTACKER_TABLE)["attack"] == 40 and table_pct(BLOCKER_TABLE)["block"] == 60
     game_tests()
     print(f"selftest OK ({len(cases) + 1} rule cases + game tests)")
 
@@ -787,7 +800,7 @@ def main():
     seed = int(sys.argv[sys.argv.index("--seed") + 1]) if "--seed" in sys.argv else None
     pygame.init()
     screen = pygame.display.set_mode((W, H))
-    pygame.display.set_caption("SRPG Beat-Em-Up prototype (rules v0.4 draft)")
+    pygame.display.set_caption("SRPG Beat-Em-Up prototype (rules v0.4)")
     clock = pygame.time.Clock()
     game = Game(random.Random(seed))
     while True:
