@@ -4,9 +4,72 @@ SRPG BEAT-EM-UP: RULE CHANGES SINCE v0.3 (running log)
 Every change made to the prototype that differs from Rules v0.3 is listed here,
 with the sections of the rules document that need updating. Newest build first.
 
-STATUS: Builds 2, 3 and 4 are now written into SRPG_Beat-Em-Up_Rules_v0_5.txt.
+STATUS: Builds 2, 3 and 4 are written into SRPG_Beat-Em-Up_Rules_v0_5.txt. Builds 5 and 6 are written into
+SRPG_Beat-Em-Up_Rules_v0_6.txt (a working copy that will keep changing until you say it is final).
 New changes after that go in a new build entry below. Archived rules (such as fumbles) are
 kept in full at the bottom of this file.
+
+
+BUILD 6 (title screen, Fight button, animations, random starts)
+--------------------------------------------------------------
+
+1. TITLE SCREEN: "Strategy SRPG Game Prototype" with a Start Game button, shown once at
+   launch. Start Game opens the combat overview. Pressing R restarts the battle without the
+   title screen.
+   Rules: Section 9 (scope), Section 10 decision 44.
+
+2. FIGHT BUTTON: the hero menu is now Fight (F), Wait (W), Potion (P) and Cancel move (Esc).
+   Fight is greyed out unless the hero stands next to an enemy. The red tiles stay. One
+   adjacent enemy: Fight starts the fight. Two or more: Fight asks you to click a red enemy
+   (Esc goes back). Clicking a red tile on its own no longer starts a fight.
+   Rules: Section 4.1 item 2, Section 10 decision 45.
+
+3. MOVEMENT ANIMATION: units slide tile by tile (up, down, left, right) along the shortest
+   legal path, for heroes and for enemies, about 0.11 seconds per tile. Enemies finish moving
+   before their fight screen opens. Cancel move puts the hero back with no animation.
+   Overlapping an ally while passing through is accepted. Visual only, so no rule changes.
+   Rules: Section 10 decision 46.
+
+4. "zzz" graphic over the dormant Boss removed. The Boss info card now says
+   "Won't move until engaged."
+   Rules: Section 10 decision 48.
+
+5. RANDOM STARTING POSITIONS:
+   Heroes: an adjacent pair within the first two columns (vertical pair in one column, or a
+   horizontal pair across both), placed at random.
+   Grunts: random tiles in column 6 or later, never on a tile a hero could reach and fight
+   on turn 1, never on the Boss tile. Attack and Block Grunts keep their roles.
+   Boss: fixed at column 12, row 4.
+   Rules: Section 2.1 (new bullet), Section 9, Section 10 decision 47.
+
+
+BUILD 5 (high/low mix-up fix, enemy height habits, overhead names)
+-----------------------------------------------------------------
+
+1. HIGH / LOW IS NOW SYMMETRICAL (fighting-game style mix-up). A mismatched block
+   always fails and the attack hits: a High attack (Overhead) hits a Low block, and
+   a Low attack hits a High block. A matching block still stops the attack and builds
+   1 Super. A failed block builds no Super.
+   This REPLACES the Build 1 rule where a High attack whiffed over a Low block. That
+   rule made Low blocks never lose and High attacks never land on a blocker.
+   Rules: Section 5.4 (note under the attack table), Section 5.7 rule 5, Section 10
+   decision 41.
+
+2. ENEMY HEIGHT HABITS (D6 sub-action splits changed per type):
+   Attack Grunt: High attack on D6 1-4 (67%), Low on 5-6; Block height even (50/50).
+   Block Grunt:  High block on D6 1-2 (33%), Low block on 3-6 (67%); Attack height even.
+   Boss: favors High for BOTH attack height and block height, 70% High / 30% Low
+         (a D10: 1-7 High, 8-10 Low), so players have a tendency to read.
+   The info card and the fight screen now show each enemy's height habits.
+   Rules: Section 5.5, Section 10 decision 43.
+
+3. RENAMES: High attacks are now Quick Overhead (was Standing Attack) and Heavy
+   Overhead (was Overhead Attack). Low attacks keep their names: Crouching Attack
+   (Low Quick) and Low Heavy Attack. Fight menu buttons now read Quick Overhead,
+   Heavy Overhead, Crouching (Low) and Low Heavy.
+   Rules: Section 5.4 table, Section 10 decision 42.
+
+4. The combat overview screen text about heights was rewritten to match.
 
 
 BUILD 4 (no fumbles, grunt tweaks, bigger Super, confirm-move step, combat overview)
@@ -137,6 +200,16 @@ PLAYTEST NOTES (not rules yet)
   potions 374 wins (94%); casual picks with potions 365 wins (91%). The game is now much
   easier for heroes. If that is too easy, the first levers are potions per hero (2 -> 1),
   hero HP (150 -> 125), Super damage (60 -> 50), and the Block Grunt / Attack Grunt tables.
+- Build 5 (400 battles each): random picks, no potions 197 wins (49%); random picks with potions
+  357 wins (89%); casual picks with potions 352 wins (88%). Random bots ignore height habits, so
+  this mostly shows the overall difficulty did not change much.
+- Build 5 height incentives (average per exchange, hero uses one move over and over):
+  vs Attack Grunt: Block High takes 5.7 damage and earns 0.48 Super; Block Low takes 8.6 and earns 0.29.
+  vs Block Grunt: Quick Overhead deals 8.3; Crouching deals 6.5.
+  vs Boss: High and Low come out about even (as intended for the mix-up enemy).
+- Build 6 (400 battles each, random starts): random picks, no potions 207 wins (52%); random picks
+  with potions 360 wins (90%); casual picks with potions 353 wins (88%). The random-start rules
+  were checked on 300 different starting layouts with no violations.
 - Build 1 results: 0% heroes win with random picks.
 
 

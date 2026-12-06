@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""SRPG Beat-Em-Up prototype (rules v0.5; see RULES_CHANGES.txt for the change log).
+"""SRPG Beat-Em-Up prototype (rules v0.6 draft; see RULES_CHANGES.txt for the change log).
 
 Run:  python main.py            (needs: pip install pygame)
       python main.py --selftest (checks the fight rules, no window)
@@ -17,6 +17,10 @@ TW, TH, SK = 84, 64, 24          # tile width/height, row skew
 OX, OY = 60, 140                 # map origin
 EXCHANGES = 3
 SUPER_MAX = 3
+HERO_MOVE = 3
+GRUNT_MIN_COL = 5            # grunts start in the right half (column 6 of 12 or later)
+BOSS_START = (11, 3)
+STEP_TIME = 0.11             # seconds per tile in movement animations
 POTION_HEAL = 40
 START_POTIONS = 2
 DMG = {"quick": 10, "heavy": 20, "throw": 15, "command": 28, "super": 60}
@@ -51,7 +55,9 @@ class Act:
 
     def label(self):
         if self.kind == "attack":
-            return f"{self.height.title()} {self.speed.title()} Attack"
+            if self.height == "high":
+                return f"{self.speed.title()} Overhead"
+            return "Crouching Attack" if self.speed == "quick" else "Low Heavy Attack"
         if self.kind == "throw":
             return "Command Throw" if self.command else "Throw"
         if self.kind == "block":
@@ -72,11 +78,11 @@ def roll_enemy(unit, rng):
     res = table_lookup(unit.table, roll)
     act = None
     if res in ("attack", "crit"):
-        height = "high" if rng.randint(1, 6) <= 3 else "low"
+        height = "high" if rng.randint(1, unit.atk_high[0]) <= unit.atk_high[1] else "low"
         speed = "quick" if rng.randint(1, 6) <= (2 if unit.boss else 3) else "heavy"
         act = Act("attack", height, "heavy" if res == "crit" else speed)  # a crit is a Heavy attack
     elif res == "block":
-        act = Act("block", "high" if rng.randint(1, 6) <= 3 else "low")
+        act = Act("block", "high" if rng.randint(1, unit.blk_high[0]) <= unit.blk_high[1] else "low")
     elif res == "throw":
         act = Act("throw")  # enemies have no Command Throw in the prototype
     return roll, res, act
@@ -146,20 +152,16 @@ def resolve(h, luck, e, eres):
     elif hk == "attack" and ek == "block":
         if h.height == e.height:
             t.append("Your attack is blocked.")
-        elif h.height == "high":
-            t.append("Your High attack goes over their Low block and misses.")
         else:
             o["ed"] = h.damage()
-            t.append("Your Low attack hits through their High block.")
+            t.append(f"Your {h.label()} hits through their {e.height.title()} block.")
     elif hk == "block" and ek == "attack":
         if h.height == e.height:
             o["sup"] = 1
             t.append("Blocked! +1 Super.")
-        elif e.height == "high":
-            t.append("Their High attack goes over your Low block and misses.")
         else:
             o["hd"] = e.damage()
-            t.append("Their Low attack hits through your High block.")
+            t.append(f"Their {e.label()} hits through your {h.height.title()} block.")
     return o
 
 
@@ -174,38 +176,68 @@ def neighbors(p):  # fixed order: up, down, left, right
 
 
 class Unit:
-    def __init__(self, name, team, hp, move, pos, num, color, table=None, boss=False, kind=None):
+    def __init__(self, name, team, hp, move, pos, num, color, table=None, boss=False, kind=None, atk_high=(6, 3), blk_high=(6, 3)):
         self.name, self.team, self.hp, self.max_hp = name, team, hp, hp
         self.move, self.pos, self.num, self.color = move, pos, num, color
         self.table, self.boss, self.kind = table, boss, kind   # kind: "attacker" or "blocker" for grunts
+        self.atk_high, self.blk_high = atk_high, blk_high      # (die sides, highest roll that is High) for attack height / block height
         self.sup, self.acted = 0, False
         self.potions = START_POTIONS if team == "hero" else 0
         self.awake = not boss          # the Boss stays put until a hero attacks it
 
 
 class Game:
-    def __init__(self, rng=None, show_help=True):
+    def __init__(self, rng=None, show_help=True, show_title=True):
         self.rng = rng or random.Random()
         self.fonts = {}
         self.show_help = show_help
+        self.title = show_title          # simple title screen, shown once at launch
+        self.anim = None                 # unit movement animation in progress
         self.new_battle()
 
+    def spawn_positions(self):
+        """Random starts: heroes side by side in the first two columns; grunts in the right half
+        on tiles no hero can reach to attack on turn 1 (a hero moves up to 3, then fights next to it)."""
+        rng = self.rng
+        pairs = [((c, r), (c, r + 1)) for c in (0, 1) for r in range(ROWS - 1)] + [((0, r), (1, r)) for r in range(ROWS)]
+        heroes = list(rng.choice(pairs))
+        rng.shuffle(heroes)
+        danger = set()
+        for start in heroes:
+            seen, q = {start: 0}, deque([start])
+            while q:
+                p = q.popleft()
+                if seen[p] >= HERO_MOVE:
+                    continue
+                for n in neighbors(p):
+                    if inb(n) and n not in seen:
+                        seen[n] = seen[p] + 1
+                        q.append(n)
+            for p in seen:
+                danger.add(p)
+                danger.update(n for n in neighbors(p) if inb(n))
+        pool = [(c, r) for c in range(GRUNT_MIN_COL, COLS) for r in range(ROWS)
+                if (c, r) not in danger and (c, r) != BOSS_START]
+        return heroes, rng.sample(pool, 4)
+
     def new_battle(self):
+        hero_tiles, grunt_tiles = self.spawn_positions()
         self.units = [
-            Unit("Black Bro", "hero", 150, 3, (1, 2), 1, (40, 40, 48)),
-            Unit("White Bro", "hero", 150, 3, (1, 3), 2, (235, 235, 240)),
+            Unit("Black Bro", "hero", 150, HERO_MOVE, hero_tiles[0], 1, (40, 40, 48)),
+            Unit("White Bro", "hero", 150, HERO_MOVE, hero_tiles[1], 2, (235, 235, 240)),
         ]
-        grunts = [("attacker", (5, 1)), ("blocker", (6, 4)), ("attacker", (7, 2)), ("blocker", (8, 3))]
-        for i, (kind, pos) in enumerate(grunts, 1):
+        for i, (kind, pos) in enumerate(zip(["attacker", "blocker", "attacker", "blocker"], grunt_tiles), 1):
             atk = kind == "attacker"
             self.units.append(Unit(f"{'Attack' if atk else 'Block'} Grunt {i}", "enemy", 40, 3, pos, i,
                                    (210, 140, 50) if atk else (90, 150, 170),
-                                   ATTACKER_TABLE if atk else BLOCKER_TABLE, kind=kind))
-        self.units.append(Unit("Boss", "enemy", 200, 2, (11, 3), 5, (190, 50, 50), BOSS_TABLE, boss=True))
+                                   ATTACKER_TABLE if atk else BLOCKER_TABLE, kind=kind,
+                                   atk_high=(6, 4) if atk else (6, 3), blk_high=(6, 3) if atk else (6, 2)))   # habits: Attack Grunts mostly High, Block Grunts mostly Low blocks
+        self.units.append(Unit("Boss", "enemy", 200, 2, BOSS_START, 5, (190, 50, 50), BOSS_TABLE, boss=True,
+                               atk_high=(10, 7), blk_high=(10, 7)))   # the Boss favors High: D10, 1-7 High
         self.turn, self.state, self.sel = 1, "hero_select", None
         self.reach, self.targets, self.fight, self.queue = {}, [], None, []
         self.timer, self.result, self.resume = 0.0, None, "hero_select"
-        self.help, self.origin = self.show_help, None   # help = combat overview screen
+        self.help, self.origin, self.anim = self.show_help, None, None   # help = combat overview screen
         self.msg = "Hero phase: click a hero to select it."
 
     # ---- queries
@@ -266,14 +298,17 @@ class Game:
             _, ends = self.reachable(u)
             o = self.unit_at(pos)
             if pos in ends:
+                old = u.pos
+                if pos != old:
+                    self.anim = {"unit": u, "path": self.find_path(u, old, pos), "t": 0.0, "then": None}
                 u.pos = pos                  # tentative: the move is final only when the player commits
                 self.targets = [x for x in self.enemies() if x.pos in neighbors(u.pos)]
                 self.state = "hero_menu"
-                self.msg = f"{u.name}: click a red enemy to fight, or choose Wait / Potion. Cancel undoes the move."
+                self.msg = f"{u.name}: choose Fight, Wait or Potion, or Cancel move."
             elif o and o.team == "hero" and not o.acted and o is not u:
                 self.sel, self.state = None, "hero_select"
                 self.click_tile(pos)
-        elif self.state == "hero_menu":
+        elif self.state == "hero_target":
             o = self.unit_at(pos)
             if o in self.targets:
                 self.start_fight(self.sel, o, initiator=self.sel)
@@ -282,9 +317,12 @@ class Game:
         if self.state == "hero_move":
             self.sel, self.state = None, "hero_select"
             self.msg = "Hero phase: click a hero to select it."
+        elif self.state == "hero_target":
+            self.state = "hero_menu"
+            self.msg = f"{self.sel.name}: choose Fight, Wait or Potion, or Cancel move."
         elif self.state == "hero_menu":
             u = self.sel
-            u.pos, self.targets = self.origin, []
+            u.pos, self.targets, self.anim = self.origin, [], None   # no animation: the hero just reappears
             self.reach, _ = self.reachable(u)
             self.state = "hero_move"
             self.msg = f"{u.name}: move cancelled. Pick another tile, or Esc to deselect."
@@ -293,7 +331,7 @@ class Game:
 
     def finish_activation(self, u):
         u.acted = True
-        self.sel, self.targets, self.state = None, [], "hero_select"
+        self.sel, self.targets, self.state, self.anim = None, [], "hero_select", None
         if all(h.acted for h in self.heroes()):
             self.start_enemy_phase()
         else:
@@ -315,18 +353,64 @@ class Game:
 
     def hero_menu_items(self):
         u = self.sel
-        return [("Wait (W)", self.wait, True),
+        return [("Fight (F)", self.fight_action, bool(self.targets)),
+                ("Wait (W)", self.wait, True),
                 (f"Potion (P) x{u.potions}", self.use_potion, u.potions > 0 and u.hp < u.max_hp),
                 ("Cancel move (Esc)", self.cancel, True)]
 
+    def fight_action(self):
+        if self.state == "hero_menu" and self.targets:
+            if len(self.targets) == 1:
+                self.start_fight(self.sel, self.targets[0], initiator=self.sel)
+            else:
+                self.state = "hero_target"
+                self.msg = f"{self.sel.name}: click a red enemy to fight. Esc to go back."
+
+    def find_path(self, u, a, b):
+        """Shortest tile-by-tile path (up, down, left, right) from a to b, following the movement rules."""
+        prev, q = {a: None}, deque([a])
+        while q:
+            p = q.popleft()
+            if p == b:
+                break
+            for n in neighbors(p):
+                if not inb(n) or n in prev:
+                    continue
+                o = self.unit_at(n)
+                if o and o.team != u.team:
+                    continue                 # enemies block; allies can be passed through
+                prev[n] = p
+                q.append(n)
+        if b not in prev:
+            return [b]
+        path = [b]
+        while prev[path[-1]] is not None:
+            path.append(prev[path[-1]])
+        return path[::-1]
+
+    def unit_center(self, u):
+        a = self.anim
+        if a and a["unit"] is u:
+            f = min(a["t"] / STEP_TIME, len(a["path"]) - 1)
+            i = min(int(f), len(a["path"]) - 2)
+            (x0, y0), (x1, y1) = self.tile_center(*a["path"][i]), self.tile_center(*a["path"][i + 1])
+            return int(x0 + (x1 - x0) * (f - i)), int(y0 + (y1 - y0) * (f - i))
+        return self.tile_center(*u.pos)
+
+    def unit_row(self, u):
+        return self.unit_center(u)[1]
+
     def hero_menu_rect(self, i):
-        return pygame.Rect(1030, 568 + i * 42, 210, 38)
+        return pygame.Rect(835 + (i % 2) * 210, 574 + (i // 2) * 54, 200, 46)
+
+    def start_rect(self):
+        return pygame.Rect(W // 2 - 190, 400, 380, 90)
 
     def help_rect(self):
         return pygame.Rect(790, 12, 100, 42)
 
     def can_open_help(self):
-        return self.state in ("hero_select", "hero_move", "hero_menu")
+        return self.state in ("hero_select", "hero_move", "hero_menu", "hero_target")
 
     def end_hero_phase(self):
         if self.state in ("hero_select", "hero_move"):
@@ -340,6 +424,14 @@ class Game:
         self.msg = "Enemy phase..."
 
     def update(self, dt):
+        if self.anim:                        # a unit is sliding along its path
+            a = self.anim
+            a["t"] += dt
+            if a["t"] >= (len(a["path"]) - 1) * STEP_TIME:
+                self.anim = None
+                if a["then"]:
+                    a["then"]()
+            return
         if self.state != "enemy_phase":
             return
         self.timer -= dt
@@ -357,11 +449,18 @@ class Game:
         if e.boss and not e.awake:
             self.timer = 0.05                # dormant Boss: no move, no fight
             return
-        self.timer = 0.45
+        self.timer = 0.3
+        old = e.pos
         target = self.enemy_move(e)
-        if target:
-            self.msg = f"{e.name} attacks {target.name}!"
-            self.start_fight(target, e, initiator=e)
+
+        def arrive():
+            if target:
+                self.msg = f"{e.name} attacks {target.name}!"
+                self.start_fight(target, e, initiator=e)
+        if e.pos != old:
+            self.anim = {"unit": e, "path": self.find_path(e, old, e.pos), "t": 0.0, "then": arrive}
+        else:
+            arrive()
 
     def enemy_move(self, e):
         best = None
@@ -451,9 +550,16 @@ class Game:
 
     # ---- input
     def handle_event(self, ev):
+        if self.title:                       # title screen: Start Game opens the combat overview
+            if (ev.type == pygame.MOUSEBUTTONDOWN and ev.button == 1 and self.start_rect().collidepoint(ev.pos)) or \
+               (ev.type == pygame.KEYDOWN and ev.key in (pygame.K_RETURN, pygame.K_SPACE)):
+                self.title = False
+            return
         if self.help:                        # the combat overview closes on any key or click
             if ev.type in (pygame.KEYDOWN, pygame.MOUSEBUTTONDOWN):
                 self.help = False
+            return
+        if self.anim:                        # units are moving: ignore input
             return
         if ev.type == pygame.KEYDOWN:
             if ev.key == pygame.K_r:
@@ -466,6 +572,8 @@ class Game:
                 self.advance()
             elif ev.key == pygame.K_e:
                 self.end_hero_phase()
+            elif ev.key == pygame.K_f:
+                self.fight_action()
             elif ev.key == pygame.K_w:
                 self.wait()
             elif ev.key == pygame.K_p:
@@ -512,8 +620,8 @@ class Game:
             add("Block", lambda: self.set_menu("block"))
             add(f"SUPER ({h.sup}/{SUPER_MAX})", lambda: self.choose(Act("super")), h.sup >= SUPER_MAX)
         elif m == "attack":
-            for lab, hh, ss in (("Standing (High Quick)", "high", "quick"), ("Overhead (High Heavy)", "high", "heavy"),
-                                ("Crouching (Low Quick)", "low", "quick"), ("Low Heavy", "low", "heavy")):
+            for lab, hh, ss in (("Quick Overhead", "high", "quick"), ("Heavy Overhead", "high", "heavy"),
+                                ("Crouching (Low)", "low", "quick"), ("Low Heavy", "low", "heavy")):
                 add(lab, lambda hh=hh, ss=ss: self.choose(Act("attack", hh, ss)))
             add("Back", lambda: self.set_menu("main"))
         elif m == "throw":
@@ -562,13 +670,13 @@ class Game:
         r = img.get_rect(center=pos) if center else img.get_rect(topleft=pos)
         (surf or self.screen).blit(img, r)
 
-    def button(self, rect, label, enabled=True, hot=False):
+    def button(self, rect, label, enabled=True, hot=False, size=28):
         col = (70, 90, 140) if enabled else (50, 50, 60)
         if enabled and rect.collidepoint(pygame.mouse.get_pos()):
             col = (100, 125, 190)
         pygame.draw.rect(self.screen, col, rect, border_radius=8)
         pygame.draw.rect(self.screen, (200, 200, 220) if enabled else (90, 90, 100), rect, 2, border_radius=8)
-        self.text(label, 28, rect.center, (255, 255, 255) if enabled else (130, 130, 140), center=True)
+        self.text(label, size, rect.center, (255, 255, 255) if enabled else (130, 130, 140), center=True)
 
     def bar(self, x, y, w, hp, mx, color):
         pygame.draw.rect(self.screen, (30, 30, 36), (x, y, w, 16))
@@ -577,6 +685,8 @@ class Game:
 
     def draw(self, screen):
         self.screen = screen
+        if self.title:
+            return self.draw_title()
         if self.state == "fight":
             self.draw_fight()
         else:
@@ -584,11 +694,16 @@ class Game:
         if self.help:
             self.draw_help()
 
+    def draw_title(self):
+        self.screen.fill((18, 14, 30))
+        self.text("Strategy SRPG Game Prototype", 84, (W // 2, 280), (255, 210, 90), center=True)
+        self.button(self.start_rect(), "Start Game", True, size=46)
+
     def draw_map(self):
         s = self.screen
         s.fill((24, 22, 34))
         pygame.draw.rect(s, (40, 36, 58), (0, 0, W, 64))
-        self.text("SRPG BEAT-EM-UP  (prototype, rules v0.5)", 32, (20, 18))
+        self.text("SRPG BEAT-EM-UP  (prototype, rules v0.6 draft)", 32, (20, 18))
         phase = "ENEMY PHASE" if self.state == "enemy_phase" else "HERO PHASE"
         self.text(f"{phase}   Turn {self.turn}", 30, (540, 20), (255, 210, 90))
         self.button(self.help_rect(), "Help (H)", self.can_open_help())
@@ -603,7 +718,7 @@ class Game:
                 col = (58, 62, 84) if (c + r) % 2 else (48, 52, 74)
                 if (c, r) in ends:
                     col = (60, 110, 200)
-                if self.state == "hero_menu" and any(t.pos == (c, r) for t in self.targets):
+                if self.state in ("hero_menu", "hero_target") and not self.anim and any(t.pos == (c, r) for t in self.targets):
                     col = (190, 60, 60)
                 if hover == (c, r):
                     col = tuple(min(255, v + 35) for v in col)
@@ -612,10 +727,10 @@ class Game:
         if self.state == "hero_move" and hover in ends and hover != self.sel.pos:
             cx, cy = self.tile_center(*hover)    # preview of where the hero would stand
             pygame.draw.ellipse(s, (255, 220, 80), (cx - 24, cy + 6, 48, 18), 3)
-        for u in sorted(self.units, key=lambda u: u.pos[1]):
+        for u in sorted(self.units, key=self.unit_row):
             self.draw_unit(u)
         self.draw_card(hover)
-        if self.state == "hero_menu":
+        if self.state == "hero_menu" and not self.anim:
             for i, (lab, cb, en) in enumerate(self.hero_menu_items()):
                 self.button(self.hero_menu_rect(i), lab, en)
         if self.state == "over":
@@ -666,9 +781,9 @@ class Game:
             self.text(name, 38, r.center, (255, 255, 255), center=True)
         self.text("Attack beats Throw.  Throw beats Block.  Block beats Attack.", 26, (300, 540), (255, 230, 150), center=True)
         tips = ["Attacks are High or Low, and Quick or Heavy. Quick beats Heavy. Same speed hits both fighters.",
-                "A High block stops High attacks and a Low block stops Low attacks. A High attack goes over a Low block and misses, but a Low attack hits a High block.",
+                "High attacks are Overheads. A High block stops Overheads but loses to Low attacks. A Low block stops Low attacks but loses to Overheads. Guess right!",
                 "Command Throw hits hard and beats Heavy attacks, but loses to Quick ones.",
-                "Enemies roll dice to pick their moves. Hover over an enemy to see how often it attacks, blocks or throws, then read it.",
+                "Enemies roll dice to pick their moves. Hover over an enemy to see how often it attacks, blocks or throws, and which heights it favors.",
                 "Good blocks charge your Super meter. At 3, your Super is a guaranteed 60 damage.",
                 "Roll a 20 on your luck die for a critical hit (x1.5 damage)."]
         y = 150
@@ -682,7 +797,7 @@ class Game:
         self.text("Click or press any key to start.   (Press H to read this again.)", 30, (W // 2, 676), (200, 200, 220), center=True)
 
     def draw_unit(self, u):
-        cx, cy = self.tile_center(*u.pos)
+        cx, cy = self.unit_center(u)
         s = self.screen
         big = 1.25 if u.boss else 1.0
         body = pygame.Rect(0, 0, int(40 * big), int(48 * big))
@@ -699,8 +814,6 @@ class Game:
         tag = f"H{u.num}" if u.team == "hero" else (f"{u.kind[0].upper()}{u.num}" if u.kind else str(u.num))
         self.text(tag, 26, body.center, tcol, center=True)
         self.bar(cx - 26, body.bottom + 3, 52, u.hp, u.max_hp, (80, 220, 110) if u.team == "hero" else (230, 90, 90))
-        if u.boss and not u.awake:
-            self.text("zzz", 26, (cx + 34, body.top - 16), (190, 190, 230), center=True)
         if u.team == "hero" and u.acted:
             self.text("done", 20, (cx, body.top - 28), (170, 170, 180), center=True)
 
@@ -711,9 +824,14 @@ class Game:
         else:
             p = table_pct(u.table)
             lines.append("Tendencies: " + "  ".join(f"{k.title()} {p[k]}%" for k in ("attack", "block", "throw", "crit") if k in p))
+            lines.append(self.height_line(u))
         if u.boss and not u.awake:
-            lines.append("Dormant: stays put until a hero attacks it.")
+            lines[0] += "   Won't move until engaged."
         return lines
+
+    def height_line(self, u):
+        a, b = round(u.atk_high[1] / u.atk_high[0] * 100), round(u.blk_high[1] / u.blk_high[0] * 100)
+        return f"Heights: attacks High {a}% / Low {100 - a}%    blocks High {b}% / Low {100 - b}%"
 
     def draw_card(self, hover):
         s = self.screen
@@ -722,11 +840,11 @@ class Game:
         u = u or self.sel
         if u:
             for i, ln in enumerate(self.card_lines(u)):
-                self.text(ln, 32 if i == 0 else 28, (50, 578 + i * 36))
+                self.text(ln, 32 if i == 0 else 27, (50, 572 + i * 32))
         else:
             self.text("Hover a unit to see its info card.", 28, (50, 578), (150, 150, 170))
-        self.text("Click = select / move / fight   W = wait   P = potion   Esc = cancel   H = help   E = end phase   R = restart",
-                  24, (50, 660), (150, 150, 175))
+        self.text("Click = select / move    F fight   W wait   P potion   Esc cancel   H help   E end phase   R restart",
+                  22, (50, 672), (150, 150, 175))
 
     def draw_fighter(self, u, cx, flip=False):
         s, base = self.screen, 470
@@ -785,6 +903,7 @@ class Game:
             self.text("Choose your move (click or press 1-4):", 30, (W // 2, 190), center=True)
             self.text("Enemy: " + "  ".join(f"{k.title()} {v}%" for k, v in table_pct(e.table).items()), 24,
                       (W // 2, 230), (170, 170, 200), center=True)
+            self.text(self.height_line(e), 24, (W // 2, 258), (170, 170, 200), center=True)
             for i, (lab, cb, en) in enumerate(self.fight_buttons()):
                 self.button(self.btn_rect(i), f"{i + 1}. {lab}", en)
 
@@ -796,6 +915,9 @@ def game_tests():
     boss = next(u for u in g.enemies() if u.boss)
     assert boss.hp == 200 and not boss.awake and all(h.hp == 150 for h in g.heroes())
     assert all(u.hp == 40 for u in g.enemies() if not u.boss) and SUPER_MAX == 3
+    for u in g.enemies():
+        want = ((6, 4), (6, 3)) if u.kind == "attacker" else ((6, 3), (6, 2)) if u.kind == "blocker" else ((10, 7), (10, 7))
+        assert (u.atk_high, u.blk_high) == want, (u.name, u.atk_high, u.blk_high)
     kinds = sorted(u.kind for u in g.enemies() if not u.boss)
     assert kinds == ["attacker", "attacker", "blocker", "blocker"], kinds
     assert all(u.table is (ATTACKER_TABLE if u.kind == "attacker" else BLOCKER_TABLE) for u in g.enemies() if not u.boss)
@@ -808,7 +930,7 @@ def game_tests():
                 g.choose(Act("block", "high")) if g.fight["phase"] == "choose" else g.advance()
             else:
                 g.update(1.0)
-        assert g.state in ("hero_select", "over")
+        assert g.state in ("hero_select", "over") and g.anim is None
     start = boss.pos
     g.end_hero_phase()
     run_enemy_phase()
@@ -844,6 +966,52 @@ def game_tests():
     g2.click_tile(tile)
     g2.wait()
     assert u.acted and u.pos == tile
+    # random starts follow the placement rules
+    for seed in range(300):
+        gx = Game(random.Random(seed), show_help=False)
+        hs = gx.heroes()
+        assert all(h.pos[0] in (0, 1) for h in hs), (seed, hs[0].pos, hs[1].pos)
+        assert sum(abs(a - b) for a, b in zip(hs[0].pos, hs[1].pos)) == 1
+        assert len({x.pos for x in gx.units}) == len(gx.units)
+        for en in gx.enemies():
+            if en.boss:
+                assert en.pos == BOSS_START
+                continue
+            assert en.pos[0] >= GRUNT_MIN_COL
+            for h in hs:
+                _, ends = gx.reachable(h)
+                assert not any(n in ends for n in neighbors(en.pos)), (seed, h.pos, en.pos)
+    # Fight button: inactive with no enemy next to the hero, one target starts the fight, two targets ask
+    gf = Game(random.Random(5), show_help=False)
+    hf, e1, e2 = gf.heroes()[0], gf.enemies()[0], gf.enemies()[1]
+    gf.click_tile(hf.pos)
+    gf.click_tile(hf.pos)
+    assert gf.state == "hero_menu" and not gf.targets
+    assert gf.hero_menu_items()[0][0].startswith("Fight") and not gf.hero_menu_items()[0][2]
+    gf.cancel()
+    gf.cancel()
+    assert gf.state == "hero_select"
+    free = [p for p in neighbors(hf.pos) if inb(p) and not gf.unit_at(p)]
+    e1.pos, e2.pos = free[0], free[1]
+    gf.click_tile(hf.pos)
+    gf.click_tile(hf.pos)
+    assert gf.targets == [e1, e2] and gf.hero_menu_items()[0][2]
+    gf.fight_action()
+    assert gf.state == "hero_target"
+    gf.click_tile(e2.pos)
+    assert gf.state == "fight" and gf.fight["enemy"] is e2
+    # movement animation: tile by tile, no diagonals, then it ends
+    ga = Game(random.Random(9), show_help=False)
+    ha = ga.heroes()[0]
+    ga.click_tile(ha.pos)
+    far = next(p for p in ga.reachable(ha)[1] if abs(p[0] - ha.pos[0]) + abs(p[1] - ha.pos[1]) == 3)
+    ga.click_tile(far)
+    path = ga.anim["path"]
+    assert len(path) == 4 and all(abs(a[0] - b[0]) + abs(a[1] - b[1]) == 1 for a, b in zip(path, path[1:]))
+    ga.update(1.0)
+    assert ga.anim is None and ha.pos == far
+    ga.cancel()
+    assert ga.anim is None and ga.state == "hero_move" and ha.pos == ga.origin
 
 
 def selftest():
@@ -853,13 +1021,14 @@ def selftest():
         (A("throw", command=True), 10, A("attack", "high", "heavy"), "attack", (0, 28, 0)),
         (A("throw", command=True), 10, A("attack", "low", "quick"), "attack", (10, 0, 0)),
         (A("block", "high"), 10, A("attack", "high", "quick"), "attack", (0, 0, 1)),
-        (A("block", "low"), 10, A("attack", "high", "heavy"), "attack", (0, 0, 0)),
+        (A("block", "low"), 10, A("attack", "high", "heavy"), "attack", (20, 0, 0)),
         (A("block", "high"), 10, A("attack", "low", "heavy"), "attack", (20, 0, 0)),
         (A("block", "high"), 20, A("attack", "high", "heavy"), "crit", (0, 0, 2)),
         (A("attack", "low", "heavy"), 20, A("block", "low"), "block", (0, 30, 0)),
         (A("attack", "low", "quick"), 10, A("attack", "low", "heavy"), "attack", (0, 10, 0)),
         (A("attack", "low", "quick"), 10, A("attack", "low", "quick"), "attack", (10, 10, 0)),
-        (A("attack", "high", "quick"), 10, A("block", "low"), "block", (0, 0, 0)),
+        (A("attack", "high", "quick"), 10, A("block", "low"), "block", (0, 10, 0)),
+        (A("attack", "high", "heavy"), 10, A("block", "high"), "block", (0, 0, 0)),
         (A("attack", "low", "quick"), 10, A("block", "high"), "block", (0, 10, 0)),
         (A("throw"), 10, A("throw"), "throw", (0, 0, 0)),
         (A("attack", "high", "quick"), 20, A("attack", "low", "quick"), "crit", (30, 15, 0)),
@@ -878,6 +1047,8 @@ def selftest():
     assert table_pct(ATTACKER_TABLE)["attack"] == 60 and table_pct(BLOCKER_TABLE)["block"] == 60
     assert all("fumble" not in table_pct(tb) and "crit" not in table_pct(tb) for tb in (ATTACKER_TABLE, BLOCKER_TABLE))
     assert table_pct(BOSS_TABLE)["crit"] == 10
+    assert A("attack", "high", "quick").label() == "Quick Overhead" and A("attack", "high", "heavy").label() == "Heavy Overhead"
+    assert A("attack", "low", "quick").label() == "Crouching Attack" and A("attack", "low", "heavy").label() == "Low Heavy Attack"
     game_tests()
     print(f"selftest OK ({len(cases) + 1} rule cases + game tests)")
 
@@ -888,7 +1059,7 @@ def main():
     seed = int(sys.argv[sys.argv.index("--seed") + 1]) if "--seed" in sys.argv else None
     pygame.init()
     screen = pygame.display.set_mode((W, H))
-    pygame.display.set_caption("SRPG Beat-Em-Up prototype (rules v0.5)")
+    pygame.display.set_caption("SRPG Beat-Em-Up prototype (rules v0.6 draft)")
     clock = pygame.time.Clock()
     game = Game(random.Random(seed))
     while True:
